@@ -33,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Person
@@ -86,6 +88,8 @@ fun FolderScreen(
     folderId: String,
     onBack: () -> Unit,
     onOpenContract: (String) -> Unit,
+    onOpenLoan: (String) -> Unit = {},
+    onAddLoan: (String) -> Unit = {},
     importVm: ImportViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -95,6 +99,7 @@ fun FolderScreen(
     val contracts by vm.contracts.collectAsStateWithLifecycle()
     val stakeholders by vm.stakeholders.collectAsStateWithLifecycle()
     val allFolders by vm.allFolders.collectAsStateWithLifecycle()
+    val loans by vm.loans.collectAsStateWithLifecycle()
     val newestFirst by vm.newestFirst.collectAsStateWithLifecycle()
     val deleted by vm.deleted.collectAsStateWithLifecycle()
     val upload by importVm.upload.collectAsStateWithLifecycle()
@@ -125,6 +130,9 @@ fun FolderScreen(
         onScanRelated = importer.scanRelated,
         onPickRelated = importer.pickRelated,
         onMarkRelated = vm::markRelated,
+        loans = loans,
+        onOpenLoan = onOpenLoan,
+        onAddLoan = { onAddLoan(folderId) },
         onToggleSort = { vm.newestFirst.value = !newestFirst },
         onRename = vm::rename,
         onSetStatus = vm::setStatus,
@@ -171,6 +179,9 @@ internal fun FolderContent(
     onScanRelated: () -> Unit = {},
     onPickRelated: () -> Unit = {},
     onMarkRelated: (List<Contract>) -> Unit = {},
+    loans: List<com.happyfamily.contract.data.Loan> = emptyList(),
+    onOpenLoan: (String) -> Unit = {},
+    onAddLoan: () -> Unit = {},
 ) {
     // 계약서와 계약관련서류(채권채무존재확인서 등, AI 분석 안 함)를 따로 보여 준다.
     val mainContracts = contracts.filter { !it.isRelated }
@@ -188,24 +199,29 @@ internal fun FolderContent(
     var choosingStakeholder by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    var adding by remember { mutableStateOf(false) }
+    if (adding) {
+        ActionSheet(
+            title = "이 부동산에 추가",
+            actions = listOf(
+                SheetAction(Icons.Outlined.CameraAlt, "계약서 촬영", "AI 가 읽고 계약내용정리에 넣어요", onClick = onScan),
+                SheetAction(Icons.Outlined.UploadFile, "계약서 파일 올리기", "PDF·JPG", onClick = onPickFiles),
+                SheetAction(Icons.Outlined.Description, "계약관련서류 촬영", "채권채무존재확인서 등 · AI 분석 안 함", tint = Brand.TextSub, onClick = onScanRelated),
+                SheetAction(Icons.Outlined.Description, "계약관련서류 파일 올리기", "AI 분석 안 함", tint = Brand.TextSub, onClick = onPickRelated),
+                SheetAction(Icons.Outlined.AccountBalance, "대출 추가", "대출기관·금액·금리·납부일·만기", tint = Brand.Green, onClick = onAddLoan),
+            ),
+            onDismiss = { adding = false },
+        )
+    }
+
     Scaffold(
-        containerColor = Color.Transparent,
-        modifier = Modifier.background(Brand.ScreenGradient),
+        containerColor = Brand.Background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(folder?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "뒤로") }
-                },
-                actions = {
-                    IconButton(onClick = { confirmDelete = true }, enabled = folder != null) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "폴더 삭제")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = Brand.Navy),
-            )
+            AppHeader(folder?.name.orEmpty(), onBack = onBack) {
+                IconButton(onClick = { confirmDelete = true }, enabled = folder != null) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "폴더 삭제", tint = Brand.TextSub)
+                }
+            }
         },
         bottomBar = {
             selecting?.let { sel ->
@@ -257,7 +273,7 @@ internal fun FolderContent(
         val ongoingIds = folder.summaryEntries.filter { it.ongoing }.map { it.contractId }.toSet()
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             upload?.let { item { UploadProgress(it) } }
@@ -270,35 +286,13 @@ internal fun FolderContent(
                 )
             }
             item {
-              Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    WhitePillButton(
-                        text = "파일 업로드",
-                        icon = Icons.Outlined.UploadFile,
-                        onClick = onPickFiles,
-                        enabled = upload == null,
-                        height = 52.dp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    WhitePillButton(
-                        text = "촬영 추가",
-                        icon = Icons.Outlined.CameraAlt,
-                        onClick = onScan,
-                        enabled = upload == null,
-                        height = 52.dp,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                TextButton(
-                    onClick = { addingRelated = true },
+                GradientPillButton(
+                    text = "추가하기  ·  계약서 · 관련서류 · 대출",
+                    onClick = { adding = true },
                     enabled = upload == null,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("＋ 계약관련서류 올리기 (AI 분석 안 함)")
-                }
-              }
+                    modifier = Modifier.fillMaxWidth().alpha(if (upload == null) 1f else 0.5f),
+                    leading = { Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White) },
+                )
             }
             item {
                 SummaryCard(
@@ -308,7 +302,7 @@ internal fun FolderContent(
                     message = folder.summaryError ?: folder.summaryNote,
                     edited = folder.summaryEdited,
                     emptyHint = if (contracts.isEmpty()) {
-                        "아직 계약서가 없습니다. 위의 '파일 업로드'나 '촬영 추가'로 넣어 주세요."
+                        "아직 계약서가 없습니다. 위의 '추가하기'로 넣어 주세요."
                     } else {
                         "계약서 분석이 끝나면 자동으로 정리됩니다. 바로 정리하려면 '계약서 내용적용'을 누르세요."
                     },
@@ -317,6 +311,9 @@ internal fun FolderContent(
                     onCopy = onCopy,
                     onExport = onExport,
                 )
+            }
+            item {
+                FolderLoans(loans, onOpen = onOpenLoan, onAdd = onAddLoan)
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -534,13 +531,11 @@ internal fun FolderContent(
 private fun FolderHeader(folder: Folder, onRename: () -> Unit, onStatus: () -> Unit, onStakeholder: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumbnail(folder.thumbnail, size = 72.dp)
-            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(Modifier.clickable(onClick = onRename), verticalAlignment = Alignment.CenterVertically) {
                     Text(

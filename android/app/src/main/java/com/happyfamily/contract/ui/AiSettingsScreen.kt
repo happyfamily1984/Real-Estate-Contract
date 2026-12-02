@@ -242,9 +242,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
     ) {
         Column(Modifier.padding(18.dp)) {
             Text(title, color = Brand.Blue, fontSize = 17.sp, fontWeight = FontWeight.Bold)

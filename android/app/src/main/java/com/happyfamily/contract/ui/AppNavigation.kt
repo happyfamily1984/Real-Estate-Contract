@@ -27,14 +27,28 @@ fun AppNavigation() {
         val idArg = listOf(navArgument("id") { type = NavType.StringType })
         NavHost(navController = nav, startDestination = "home") {
             composable("home") {
-                HomeScreen(
+                MainTabs(
                     userEmail = signedInUser.email.orEmpty(),
                     onOpenFolder = { id -> nav.navigate("folder/$id") },
                     onOpenContract = { id -> nav.navigate("detail/$id") },
                     onOpenStakeholders = { nav.navigate("stakeholders") },
                     onOpenAiSettings = { nav.navigate("ai-settings") },
-                    onOpenSchedule = { nav.navigate("schedule") },
                     onOpenInbox = { nav.navigate("inbox") },
+                    onOpenLoan = { id -> nav.navigate("loan/$id") },
+                    onAddLoan = { nav.navigate("loan/new") },
+                )
+            }
+            composable(
+                "loan/{id}?folder={folder}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.StringType },
+                    navArgument("folder") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
+                LoanEditScreen(
+                    loanId = entry.arguments?.getString("id").orEmpty(),
+                    folderId = entry.arguments?.getString("folder"),
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable("inbox") {
@@ -44,15 +58,14 @@ fun AppNavigation() {
                     onOpenContract = { id -> nav.navigate("detail/$id") },
                 )
             }
-            composable("schedule") {
-                ScheduleScreen(onBack = { nav.popBackStack() }, onOpenFolder = { id -> nav.navigate("folder/$id") })
-            }
             composable("ai-settings") { AiSettingsScreen(onBack = { nav.popBackStack() }) }
             composable("folder/{id}", arguments = idArg) { entry ->
                 FolderScreen(
                     folderId = entry.arguments?.getString("id").orEmpty(),
                     onBack = { nav.popBackStack() },
                     onOpenContract = { id -> nav.navigate("detail/$id") },
+                    onOpenLoan = { id -> nav.navigate("loan/$id") },
+                    onAddLoan = { id -> nav.navigate("loan/new?folder=$id") },
                 )
             }
             composable("detail/{id}", arguments = idArg) { entry ->

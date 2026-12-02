@@ -8,24 +8,29 @@ import androidx.compose.ui.graphics.Color
 
 /** 디자인 시안 색상 */
 object Brand {
-    val Blue = Color(0xFF3F5BEA)
-    val BlueLight = Color(0xFF6E8BF7)
-    val Violet = Color(0xFF7C5CF0)
-    val Navy = Color(0xFF1B2340)
-    val TextSub = Color(0xFF6B7186)
-    val Background = Color(0xFFF9F9FE)
-    val CardTint = Color(0xFFEDEFFE)
-    val Divider = Color(0xFFC9CEF2)
+    val Blue = Color(0xFF3A57E8)
+    val BlueLight = Color(0xFF6C86F5)
+    val Violet = Color(0xFF7457E6)
+    val Navy = Color(0xFF151B33)
+    val TextSub = Color(0xFF6A7088)
+    val Background = Color(0xFFF4F6FB)
+    val CardTint = Color(0xFFECEFFD)
+    val Divider = Color(0xFFDDE1EE)
 
-    /** 로그인·촬영 버튼의 가로 그라데이션 */
+    /** 카드 테두리 (그림자 대신 얇은 선) */
+    val Border = Color(0xFFE6E9F2)
+    val Green = Color(0xFF14946B)
+    val GreenTint = Color(0xFFE3F5EE)
+    val Orange = Color(0xFFE07B1A)
+    val OrangeTint = Color(0xFFFDF0E2)
+    val Red = Color(0xFFD9443A)
+    val RedTint = Color(0xFFFCE9E7)
+
+    /** 주요 버튼의 가로 그라데이션 */
     val ButtonGradient = Brush.horizontalGradient(listOf(BlueLight, Blue))
 
-    /** 화면 배경: 위아래가 살짝 보랏빛 */
-    val ScreenGradient = Brush.verticalGradient(
-        0f to Color(0xFFF3F5FE),
-        0.45f to Background,
-        1f to Color(0xFFE8ECFE),
-    )
+    /** 화면 배경: 차분한 단색 */
+    val ScreenGradient = Brush.verticalGradient(listOf(Background, Background))
 }
 
 private val LightColors = lightColorScheme(

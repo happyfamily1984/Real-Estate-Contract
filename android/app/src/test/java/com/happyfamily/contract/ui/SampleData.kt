@@ -84,4 +84,11 @@ object SampleData {
         stakeholders = stakeholders,
         isEmpty = false,
     )
+
+    val loans = listOf(
+        com.happyfamily.contract.data.Loan("l1", "국민은행 과천지점", "주택담보", 350_000_000, 4.2, 0, 25, "2031-06-30", "f1"),
+        com.happyfamily.contract.data.Loan("l2", "우리은행", "전세자금", 120_000_000, 3.85, 0, 10, "2027-03-15", "f2"),
+        com.happyfamily.contract.data.Loan("l3", "김철수", "개인", 30_000_000, 5.0, 150_000, 1, "", null),
+        com.happyfamily.contract.data.Loan("l4", "하나캐피탈", "신용", 10_000_000, 6.9, 0, 5, "2025-12-31", null, repaid = true),
+    )
 }

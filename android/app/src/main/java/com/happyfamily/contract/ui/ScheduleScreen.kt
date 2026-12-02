@@ -101,9 +101,13 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         ContractRepository.contractsFlow().catch { emit(emptyList()) },
         ScheduleRepository.plansFlow().catch { emit(emptyList()) },
         ScheduleRepository.editsFlow().catch { emit(emptyList()) },
-    ) { folders, contracts, plans, edits ->
+        com.happyfamily.contract.data.LoanRepository.loansFlow().catch { emit(emptyList()) },
+    ) { folders, contracts, plans, edits, loans ->
         val byKey = plans.associateBy { it.eventKey }
-        val events = ScheduleRepository.applyEdits(ScheduleRepository.events(folders, contracts), edits)
+        val events = ScheduleRepository.applyEdits(
+            ScheduleRepository.events(folders, contracts) + ScheduleRepository.loanEvents(loans, folders),
+            edits,
+        ).sortedBy { it.date }
         ScheduleState(
             items = events.map { ScheduleItem(it, byKey[it.key]) },
             undated = ScheduleRepository.foldersWithoutEvents(folders, events),
@@ -152,7 +156,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
 /** 향후 일정: 진행중 계약의 만기·잔금일 등, 알림 설정, 계획 메모 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ScheduleScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, vm: ScheduleViewModel = viewModel()) {
+fun ScheduleScreen(onBack: (() -> Unit)?, onOpenFolder: (String) -> Unit, vm: ScheduleViewModel = viewModel()) {
     val context = LocalContext.current
     val scheduleState by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<ScheduleItem?>(null) }
@@ -177,29 +181,21 @@ fun ScheduleScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, vm: Sched
     }
 
     Scaffold(
-        containerColor = Color.Transparent,
-        modifier = Modifier.background(Brand.ScreenGradient),
-        topBar = {
-            TopAppBar(
-                title = { Text("향후 일정", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "뒤로") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = Brand.Navy),
-            )
-        },
+        containerColor = Brand.Background,
+        topBar = { AppHeader("향후 일정", subtitle = "만기·잔금·대출 상환일과 알림", onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Card(
                     Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text("미리 알림 받기", color = Brand.Blue, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -258,6 +254,7 @@ fun ScheduleScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, vm: Sched
                                 Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
                             ) {
                                 Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f).clickable { onOpenFolder(f.id) }) {
@@ -335,9 +332,9 @@ private fun EventCard(item: ScheduleItem, onOpenFolder: () -> Unit, onPlan: () -
     val urgent = days <= 92
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

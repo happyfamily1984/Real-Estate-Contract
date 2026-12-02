@@ -1,6 +1,7 @@
 package com.happyfamily.contract.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,68 +35,64 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.happyfamily.contract.ui.theme.Brand
 
-/** 시안의 파란 그라데이션 알약 버튼. 왼쪽 아이콘, 가운데 글자, 오른쪽 화살표. */
+/** 주요 동작 버튼: 파란 그라데이션, 둥근 모서리. 왼쪽 아이콘, 가운데 글자. */
 @Composable
 fun GradientPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 60.dp,
+    height: Dp = 52.dp,
     enabled: Boolean = true,
-    showArrow: Boolean = true,
+    showArrow: Boolean = false,
     leading: @Composable () -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .height(height)
-            .shadow(14.dp, shape, ambientColor = Brand.Blue, spotColor = Brand.Blue)
+            .shadow(6.dp, shape, ambientColor = Brand.Blue.copy(alpha = 0.4f), spotColor = Brand.Blue.copy(alpha = 0.4f))
             .clip(shape)
             .background(Brand.ButtonGradient)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         leading()
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         if (showArrow) {
-            Spacer(Modifier.width(10.dp))
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color.White,
-            )
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)
         }
     }
 }
 
-/** 흰 바탕 알약 버튼 (파일 업로드 등 보조 동작) */
+/** 보조 동작 버튼: 흰 바탕, 얇은 테두리 */
 @Composable
 fun WhitePillButton(
     text: String,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 60.dp,
+    height: Dp = 52.dp,
     enabled: Boolean = true,
 ) {
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .height(height)
-            .shadow(10.dp, shape, ambientColor = Brand.Blue.copy(alpha = 0.3f), spotColor = Brand.Blue.copy(alpha = 0.3f))
             .clip(shape)
             .background(Color.White)
+            .border(1.dp, Brand.Border, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = Brand.Blue, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Brand.Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -168,6 +168,24 @@ object ScheduleRepository {
         return out.distinctBy { "${it.folderId ?: it.contractId}|${it.type}|${it.date}" }.sortedBy { it.date }
     }
 
+    /** 갚는 중인 대출의 상환 예정일(만기). 오늘 이후인 것만. */
+    fun loanEvents(loans: List<Loan>, folders: List<Folder>): List<ScheduleEvent> {
+        val today = today()
+        val byId = folders.associateBy { it.id }
+        return loans.filter { !it.repaid && it.maturityDate.isNotBlank() && isValidDate(it.maturityDate) && it.maturityDate >= today }
+            .map { l ->
+                val folder = l.folderId?.let { byId[it] }
+                ScheduleEvent(
+                    folderId = folder?.id,
+                    folderName = folder?.name ?: l.lender.ifBlank { "대출" },
+                    contractId = "loan:${l.id}",
+                    type = "대출 만기",
+                    date = l.maturityDate,
+                    detail = listOf(l.lender, formatWonKr(l.principal)).filter { it.isNotBlank() && it != "-" }.joinToString(" · ") + " 상환 예정",
+                )
+            }
+    }
+
     private fun edits() = db.collection("users").document(uid()).collection("scheduleEdits")
 
     /** 계약서에서 뽑은 일정에 사용자의 수정·숨김·추가를 반영한 최종 일정 (오늘 이후, 날짜순) */

@@ -467,8 +467,7 @@ private fun SelectableCard(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = if (selected == true) Brand.CardTint else Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 1.dp else 2.dp),
-        border = if (selected == true) BorderStroke(2.dp, Brand.Blue) else null,
+        border = if (selected == true) BorderStroke(2.dp, Brand.Blue) else BorderStroke(1.dp, Brand.Border),
     ) { content() }
 }
 

@@ -87,6 +87,24 @@ class ScreenshotTest {
         )
     }
 
+    @Test
+    fun loans() = shot("loans.png") {
+        LoansContent(SampleData.loans, SampleData.folders, remember { SnackbarHostState() }, {}, {})
+    }
+
+    @Test
+    fun loansTable() = shot("loans_table.png") {
+        LoansContent(SampleData.loans, SampleData.folders, remember { SnackbarHostState() }, {}, {}, table = true)
+    }
+
+    @Test
+    fun loansEmpty() = shot("loans_empty.png") {
+        LoansContent(emptyList(), emptyList(), remember { SnackbarHostState() }, {}, {})
+    }
+
+    @Test
+    fun more() = shot("more.png") { MoreScreen("me@example.com", {}, {}, {}) }
+
     @Composable
     private fun Home(state: HomeState, selecting: Set<String>? = null, viewMode: ViewMode = ViewMode.CARD) {
         HomeContent(
@@ -98,7 +116,7 @@ class ScreenshotTest {
             upload = null,
             loadError = null,
             snackbar = remember { SnackbarHostState() },
-            onPickFiles = {}, onScan = {}, onStakeholders = {}, onSignOut = {}, onOpenFolder = {}, onOpenContract = {},
+            onPickFiles = {}, onScan = {}, onStakeholders = {}, onOpenFolder = {}, onOpenContract = {},
             selecting = selecting,
             viewMode = viewMode,
         )

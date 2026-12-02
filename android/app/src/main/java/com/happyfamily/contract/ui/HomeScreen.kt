@@ -44,6 +44,8 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -80,12 +82,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
-    userEmail: String,
     onOpenFolder: (String) -> Unit,
     onOpenContract: (String) -> Unit,
     onOpenStakeholders: () -> Unit,
-    onOpenAiSettings: () -> Unit = {},
-    onOpenSchedule: () -> Unit = {},
     onOpenInbox: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
     importVm: ImportViewModel = viewModel(),
@@ -102,7 +101,6 @@ fun HomeScreen(
     val upload by importVm.upload.collectAsStateWithLifecycle()
     val message by importVm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var confirmSignOut by remember { mutableStateOf(false) }
     /** null 이면 보통 화면, 아니면 합치기 위해 고른 폴더 id 들 */
     var selecting by remember { mutableStateOf<Set<String>?>(null) }
     var mergeTargets by remember { mutableStateOf<List<Folder>?>(null) }
@@ -144,8 +142,6 @@ fun HomeScreen(
         onPickFiles = importer.pickFiles,
         onScan = importer.scan,
         onStakeholders = onOpenStakeholders,
-        onAiSettings = onOpenAiSettings,
-        onSchedule = onOpenSchedule,
         onInbox = onOpenInbox,
         viewMode = viewMode,
         onViewMode = viewModel::setViewMode,
@@ -153,7 +149,6 @@ fun HomeScreen(
         sortDesc = sortDesc,
         onSort = viewModel::setSort,
         onToggleSortDirection = viewModel::toggleSortDirection,
-        onSignOut = { confirmSignOut = true },
         onOpenFolder = onOpenFolder,
         onOpenContract = onOpenContract,
         onRestartAnalysis = {
@@ -184,20 +179,6 @@ fun HomeScreen(
         )
     }
 
-    if (confirmSignOut) {
-        AlertDialog(
-            onDismissRequest = { confirmSignOut = false },
-            title = { Text("로그아웃") },
-            text = { Text("$userEmail 계정에서 로그아웃할까요?\n저장된 계약서는 클라우드에 그대로 남아 있습니다.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSignOut = false
-                    scope.launch { AuthRepository.signOut(activity) }
-                }) { Text("로그아웃") }
-            },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("취소") } },
-        )
-    }
 }
 
 /** 화면 모양만 그리는 부분 (스크린샷 테스트에서도 사용). */
@@ -214,8 +195,6 @@ internal fun HomeContent(
     onPickFiles: () -> Unit,
     onScan: () -> Unit,
     onStakeholders: () -> Unit,
-    onAiSettings: () -> Unit = {},
-    onSchedule: () -> Unit = {},
     onInbox: () -> Unit = {},
     viewMode: ViewMode = ViewMode.CARD,
     onViewMode: (ViewMode) -> Unit = {},
@@ -223,7 +202,6 @@ internal fun HomeContent(
     sortDesc: Boolean = false,
     onSort: (SortMode) -> Unit = {},
     onToggleSortDirection: () -> Unit = {},
-    onSignOut: () -> Unit,
     onOpenFolder: (String) -> Unit,
     onOpenContract: (String) -> Unit,
     onRestartAnalysis: () -> Unit = {},
@@ -233,69 +211,51 @@ internal fun HomeContent(
     onCancelSelect: () -> Unit = {},
     onMerge: () -> Unit = {},
 ) {
+    var adding by remember { mutableStateOf(false) }
+    if (adding) {
+        ActionSheet(
+            title = "계약서 추가",
+            actions = listOf(
+                SheetAction(Icons.Outlined.CameraAlt, "촬영해서 올리기", "문서 스캐너로 찍기 (갤러리에서 가져오기 가능)", onClick = onScan),
+                SheetAction(Icons.Outlined.UploadFile, "휴대폰 파일 올리기", "PDF·JPG 최대 100개, 100MB", onClick = onPickFiles),
+            ),
+            onDismiss = { adding = false },
+        )
+    }
     Scaffold(
-        containerColor = Color.Transparent,
-        modifier = Modifier.background(Brand.ScreenGradient),
+        containerColor = Brand.Background,
         topBar = {
-            Box(Modifier.fillMaxWidth()) {
-                // 시안의 오른쪽 위 건물 장식
-                Image(
-                    painter = painterResource(R.drawable.header_buildings),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .width(200.dp)
-                        .offset(y = 14.dp),
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 24.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "내 계약서",
-                        color = Brand.Navy,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeaderIcon(Icons.Outlined.EventNote, "향후 일정", onClick = onSchedule)
-                    HeaderIcon(Icons.Outlined.Groups, "이해관계자", onClick = onStakeholders)
-                    HeaderIcon(Icons.Outlined.Settings, "AI 설정", onClick = onAiSettings)
-                    HeaderIcon(Icons.AutoMirrored.Outlined.Logout, "로그아웃", onClick = onSignOut)
-                }
-            }
+            AppHeader(
+                "계약서함",
+                subtitle = state?.let { "부동산 ${it.ongoing.size + it.done.size}곳 · 진행중 ${it.ongoing.size}" },
+            )
         },
-        floatingActionButton = {
+        bottomBar = {
             if (selecting != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     WhitePillButton(text = "취소", icon = Icons.Outlined.Close, onClick = onCancelSelect)
                     GradientPillButton(
                         text = "합치기 (${selecting.size})",
                         onClick = onMerge,
                         enabled = selecting.size >= 2,
-                        showArrow = false,
-                        modifier = Modifier.alpha(if (selecting.size >= 2) 1f else 0.5f),
-                        leading = {
-                            Icon(Icons.Outlined.CallMerge, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                        },
+                        modifier = Modifier.weight(1f).alpha(if (selecting.size >= 2) 1f else 0.5f),
+                        leading = { Icon(Icons.Outlined.CallMerge, contentDescription = null, tint = Color.White) },
                     )
                 }
-            } else if (upload == null) {
-                // 휴대폰에 있는 PDF·JPG 파일 업로드 + 카메라로 촬영
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WhitePillButton(text = "파일 업로드", icon = Icons.Outlined.UploadFile, onClick = onPickFiles)
-                    GradientPillButton(
-                        text = "계약서 촬영",
-                        onClick = onScan,
-                        showArrow = false,
-                        leading = {
-                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-                        },
-                    )
-                }
+            }
+        },
+        floatingActionButton = {
+            if (selecting == null && upload == null) {
+                ExtendedFloatingActionButton(
+                    onClick = { adding = true },
+                    containerColor = Brand.Blue,
+                    contentColor = Color.White,
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = { Text("계약서 추가", fontWeight = FontWeight.Bold) },
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -305,7 +265,7 @@ internal fun HomeContent(
                 query = query,
                 onQueryChange = onQueryChange,
                 placeholder = "폴더, 주소, 이름, 메모로 검색",
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             upload?.let { UploadProgress(it, Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) }
 
@@ -327,16 +287,16 @@ internal fun HomeContent(
                             // 새로 올린 계약서를 폴더로 정리하라는 안내
                             Row(
                                 Modifier
-                                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brand.Blue)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Brand.Orange)
                                     .clickable(onClick = onInbox)
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "새로 올린 계약서 ${state.inboxCount}건 · 폴더 확인·정리하기",
+                                    "새로 올린 계약서 ${state.inboxCount}건 · 폴더로 정리하기",
                                     color = Color.White,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
@@ -352,8 +312,8 @@ internal fun HomeContent(
                         CenterText("검색 결과가 없습니다.")
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 112.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (viewMode == ViewMode.CARD) 12.dp else 4.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (viewMode == ViewMode.CARD) 10.dp else 4.dp),
                         ) {
                             item(key = "view-toggle") {
                                 SortAndViewBar(sortMode, sortDesc, onSort, onToggleSortDirection, viewMode, onViewMode)

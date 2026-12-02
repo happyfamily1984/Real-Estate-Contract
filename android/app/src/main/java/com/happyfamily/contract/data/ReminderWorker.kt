@@ -36,6 +36,13 @@ object ReminderSettings {
     fun set(context: Context, months: Int, on: Boolean) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("m$months", on).apply()
 
+    /** 대출 이자 납부일 하루 전 알림 (기본 켜짐) */
+    fun loanInterestEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("loanInterest", true)
+
+    fun setLoanInterest(context: Context, on: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("loanInterest", on).apply()
+
     fun notified(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("sent:$key", false)
 
@@ -68,10 +75,14 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         /** 알림 보낼 일정 찾기. 이미 더 가까운 시점이 지났으면 먼 시점 알림은 건너뛰고 가까운 것 하나만 보낸다. */
         suspend fun check(context: Context) {
+            val folders = FolderRepository.allFolders()
+            val loans = runCatching { LoanRepository.allLoans() }.getOrDefault(emptyList())
             val events = ScheduleRepository.applyEdits(
-                ScheduleRepository.events(FolderRepository.allFolders(), ContractRepository.allContracts()),
+                ScheduleRepository.events(folders, ContractRepository.allContracts()) +
+                    ScheduleRepository.loanEvents(loans, folders),
                 runCatching { ScheduleRepository.allEdits() }.getOrDefault(emptyList()),
             )
+            checkLoanInterest(context, loans)
             val today = LocalDate.now()
             for (e in events) {
                 val date = LocalDate.parse(e.date)
@@ -84,6 +95,47 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 due.forEach { ReminderSettings.markNotified(context, "${e.key}|$it") }
                 notify(context, e)
             }
+        }
+
+        /** 이자 납부일 하루 전(또는 당일)에 한 번 알린다. */
+        private fun checkLoanInterest(context: Context, loans: List<Loan>) {
+            if (!ReminderSettings.loanInterestEnabled(context)) return
+            val today = LocalDate.now()
+            for (l in loans.filter { !it.repaid }) {
+                val next = l.nextInterestDate(today) ?: continue
+                if (next.isAfter(today.plusDays(1))) continue
+                val key = "loanint|${l.id}|$next"
+                if (ReminderSettings.notified(context, key)) continue
+                ReminderSettings.markNotified(context, key)
+                val whenText = if (next == today) "오늘" else "내일"
+                send(
+                    context,
+                    key.hashCode(),
+                    "대출 이자 납부 $whenText · ${l.lender.ifBlank { "대출" }}",
+                    "${formatShortDate(next.toString())} · 월 이자 약 ${formatWonKr(l.monthlyInterest)}",
+                )
+            }
+        }
+
+        private fun send(context: Context, id: Int, title: String, text: String) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "계약 일정", NotificationManager.IMPORTANCE_DEFAULT))
+            val open = PendingIntent.getActivity(
+                context, 0,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
         }
 
         private fun notify(context: Context, e: ScheduleEvent) {

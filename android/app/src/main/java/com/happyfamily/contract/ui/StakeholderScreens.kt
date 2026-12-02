@@ -155,9 +155,9 @@ fun StakeholdersScreen(onBack: () -> Unit, onOpenReport: (String) -> Unit) {
                     Card(
                         onClick = { onOpenReport(s.id) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
                     ) {
                         Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(Modifier.width(10.dp))

@@ -418,6 +418,7 @@ private fun FolderRow(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
+    border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -703,6 +704,7 @@ private fun RelatedDocCard(contract: Contract, onRename: () -> Unit, onMakeContr
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
+    border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Border),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text("계약관련서류 · AI 분석 안 함", color = Brand.TextSub, fontSize = 13.sp)

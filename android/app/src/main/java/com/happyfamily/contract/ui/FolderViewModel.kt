@@ -49,6 +49,12 @@ class FolderViewModel(application: Application, val folderId: String) : AndroidV
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 이 부동산에 연결한 대출 */
+    val loans: StateFlow<List<com.happyfamily.contract.data.Loan>> = com.happyfamily.contract.data.LoanRepository.loansFlow()
+        .map { list -> list.filter { it.folderId == folderId } }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val allFolders: StateFlow<List<Folder>> = FolderRepository.foldersFlow()
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
