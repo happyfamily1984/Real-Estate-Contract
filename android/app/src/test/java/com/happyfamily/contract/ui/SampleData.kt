@@ -85,9 +85,16 @@ object SampleData {
         isEmpty = false,
     )
 
+    val expenses = listOf(
+        com.happyfamily.contract.data.FixedExpense("e1", "미소가 관리비", "관리비", 280_000, payDay = 25, folderId = "f1"),
+        com.happyfamily.contract.data.FixedExpense("e2", "재산세", "세금", 1_800_000, com.happyfamily.contract.data.FixedExpense.CYCLE_YEARLY, 31, 7),
+        com.happyfamily.contract.data.FixedExpense("e3", "화재보험", "보험료", 32_000, payDay = 5),
+    )
+
     val loans = listOf(
         com.happyfamily.contract.data.Loan("l1", "국민은행 과천지점", "주택담보", 350_000_000, 4.2, 0, 25, "2031-06-30", "f1"),
-        com.happyfamily.contract.data.Loan("l2", "우리은행", "전세자금", 120_000_000, 3.85, 0, 10, "2027-03-15", "f2"),
+        com.happyfamily.contract.data.Loan("l2", "가남농협", "주택담보", 247_495_115, 0.0, 0, 10, "2049-03-15", "f2",
+            repayment = com.happyfamily.contract.data.Loan.REPAY_ANNUITY, monthlyPaymentManual = 1_250_000),
         com.happyfamily.contract.data.Loan("l3", "김철수", "개인", 30_000_000, 5.0, 150_000, 1, "", null),
         com.happyfamily.contract.data.Loan("l4", "하나캐피탈", "신용", 10_000_000, 6.9, 0, 5, "2025-12-31", null, repaid = true),
     )

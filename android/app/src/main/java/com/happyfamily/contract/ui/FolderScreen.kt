@@ -90,6 +90,7 @@ fun FolderScreen(
     onOpenContract: (String) -> Unit,
     onOpenLoan: (String) -> Unit = {},
     onAddLoan: (String) -> Unit = {},
+    onAddExpense: (String) -> Unit = {},
     importVm: ImportViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -133,6 +134,7 @@ fun FolderScreen(
         loans = loans,
         onOpenLoan = onOpenLoan,
         onAddLoan = { onAddLoan(folderId) },
+        onAddExpense = { onAddExpense(folderId) },
         onToggleSort = { vm.newestFirst.value = !newestFirst },
         onRename = vm::rename,
         onSetStatus = vm::setStatus,
@@ -182,6 +184,7 @@ internal fun FolderContent(
     loans: List<com.happyfamily.contract.data.Loan> = emptyList(),
     onOpenLoan: (String) -> Unit = {},
     onAddLoan: () -> Unit = {},
+    onAddExpense: () -> Unit = {},
 ) {
     // 계약서와 계약관련서류(채권채무존재확인서 등, AI 분석 안 함)를 따로 보여 준다.
     val mainContracts = contracts.filter { !it.isRelated }
@@ -209,6 +212,7 @@ internal fun FolderContent(
                 SheetAction(Icons.Outlined.Description, "계약관련서류 촬영", "채권채무존재확인서 등 · AI 분석 안 함", tint = Brand.TextSub, onClick = onScanRelated),
                 SheetAction(Icons.Outlined.Description, "계약관련서류 파일 올리기", "AI 분석 안 함", tint = Brand.TextSub, onClick = onPickRelated),
                 SheetAction(Icons.Outlined.AccountBalance, "대출 추가", "대출기관·금액·금리·납부일·만기", tint = Brand.Green, onClick = onAddLoan),
+                SheetAction(Icons.Outlined.AccountBalance, "고정지출 추가", "관리비·보험료·재산세 등", tint = Brand.Orange, onClick = onAddExpense),
             ),
             onDismiss = { adding = false },
         )

@@ -54,4 +54,44 @@ class LoanTest {
         assertEquals(400_000_000L, t.principal)
         assertEquals(3.25, t.averageRate, 1e-9)
     }
+
+    @Test
+    fun 원리금균등_월납입액과_역산() {
+        // 2억, 연 4%, 30년(360개월) → 월 954,831원
+        assertEquals(954_831L, Loans.annuityPayment(200_000_000, 4.0, 360))
+        assertEquals(4.0, Loans.annuityRate(200_000_000, 954_831, 360)!!, 0.001)
+        val loan = Loan(principal = 200_000_000, repayment = Loan.REPAY_ANNUITY, monthlyPaymentManual = 954_831, termMonths = 360)
+        assertEquals(4.0, loan.effectiveRate, 0.001)
+        assertEquals(666_667L, loan.monthlyInterest)
+        assertEquals(954_831L - 666_667L, loan.monthlyPrincipalPart)
+        // 금리를 넣으면 월 납입액 계산
+        assertEquals(954_831L, Loan(principal = 200_000_000, rate = 4.0, repayment = Loan.REPAY_ANNUITY, termMonths = 360).monthlyPayment)
+        // 원금도 못 갚는 납입액은 역산 불가
+        assertNull(Loans.annuityRate(200_000_000, 100_000, 360))
+    }
+
+    @Test
+    fun 월이자로_금리_역산() {
+        val loan = Loan(principal = 40_000_000, monthlyInterestManual = 349_578)
+        assertEquals(10.49, loan.effectiveRate, 0.01)
+        assertEquals(true, loan.rateIsDerived)
+    }
+
+    @Test
+    fun 원금균등() {
+        val loan = Loan(principal = 120_000_000, rate = 6.0, repayment = Loan.REPAY_PRINCIPAL, termMonths = 120)
+        assertEquals(1_000_000L + 600_000L, loan.monthlyPayment)
+        val back = Loan(principal = 120_000_000, repayment = Loan.REPAY_PRINCIPAL, monthlyPaymentManual = 1_600_000, termMonths = 120)
+        assertEquals(6.0, back.effectiveRate, 0.001)
+    }
+
+    @Test
+    fun 고정지출_월환산과_다음날짜() {
+        val tax = FixedExpense(name = "재산세", amount = 1_200_000, cycle = FixedExpense.CYCLE_YEARLY, payMonth = 7, payDay = 31)
+        assertEquals(100_000L, tax.monthlyAmount)
+        assertEquals(LocalDate.of(2027, 7, 31), tax.nextDate(LocalDate.of(2026, 12, 2)))
+        val fee = FixedExpense(name = "관리비", amount = 250_000, payDay = 25)
+        assertEquals(LocalDate.of(2026, 12, 25), fee.nextDate(LocalDate.of(2026, 12, 2)))
+        assertEquals(350_000L, FixedExpense.monthlyTotal(listOf(tax, fee, fee.copy(ended = true))))
+    }
 }

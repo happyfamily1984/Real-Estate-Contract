@@ -36,6 +36,21 @@ fun AppNavigation() {
                     onOpenInbox = { nav.navigate("inbox") },
                     onOpenLoan = { id -> nav.navigate("loan/$id") },
                     onAddLoan = { nav.navigate("loan/new") },
+                    onOpenExpense = { id -> nav.navigate("expense/$id") },
+                    onAddExpense = { nav.navigate("expense/new") },
+                )
+            }
+            composable(
+                "expense/{id}?folder={folder}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.StringType },
+                    navArgument("folder") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
+                ExpenseEditScreen(
+                    expenseId = entry.arguments?.getString("id").orEmpty(),
+                    folderId = entry.arguments?.getString("folder"),
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable(
@@ -66,6 +81,7 @@ fun AppNavigation() {
                     onOpenContract = { id -> nav.navigate("detail/$id") },
                     onOpenLoan = { id -> nav.navigate("loan/$id") },
                     onAddLoan = { id -> nav.navigate("loan/new?folder=$id") },
+                    onAddExpense = { id -> nav.navigate("expense/new?folder=$id") },
                 )
             }
             composable("detail/{id}", arguments = idArg) { entry ->

@@ -35,6 +35,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.TableRows
@@ -82,6 +84,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.happyfamily.contract.data.FixedExpense
 import com.happyfamily.contract.data.Folder
 import com.happyfamily.contract.data.FolderRepository
 import com.happyfamily.contract.data.Loan
@@ -112,6 +115,22 @@ class LoanViewModel(application: Application) : AndroidViewModel(application) {
         .catch { _message.value = friendlyError(it); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val expenses: StateFlow<List<com.happyfamily.contract.data.FixedExpense>?> = com.happyfamily.contract.data.ExpenseRepository.expensesFlow()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun saveExpense(e: com.happyfamily.contract.data.FixedExpense, onDone: () -> Unit) = viewModelScope.launch {
+        runCatching { com.happyfamily.contract.data.ExpenseRepository.save(e) }
+            .onSuccess { onDone() }
+            .onFailure { _message.value = "저장하지 못했습니다: ${friendlyError(it)}" }
+    }
+
+    fun deleteExpense(id: String, onDone: () -> Unit) = viewModelScope.launch {
+        runCatching { com.happyfamily.contract.data.ExpenseRepository.delete(id) }
+            .onSuccess { onDone() }
+            .onFailure { _message.value = "삭제하지 못했습니다: ${friendlyError(it)}" }
+    }
+
     val folders: StateFlow<List<Folder>> = FolderRepository.foldersFlow()
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -141,14 +160,17 @@ private enum class LoanView { CARD, TABLE }
 fun LoansScreen(
     onOpenLoan: (String) -> Unit,
     onAddLoan: () -> Unit,
+    onOpenExpense: (String) -> Unit = {},
+    onAddExpense: () -> Unit = {},
     vm: LoanViewModel = viewModel(),
 ) {
     val loans by vm.loans.collectAsStateWithLifecycle()
+    val expenses by vm.expenses.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.consumeMessage() } }
-    LoansContent(loans, folders, snackbar, onOpenLoan, onAddLoan)
+    LoansContent(loans, folders, snackbar, onOpenLoan, onAddLoan, expenses = expenses.orEmpty(), onOpenExpense = onOpenExpense, onAddExpense = onAddExpense)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -160,7 +182,21 @@ internal fun LoansContent(
     onOpenLoan: (String) -> Unit,
     onAddLoan: () -> Unit,
     table: Boolean = false,
+    expenses: List<FixedExpense> = emptyList(),
+    onOpenExpense: (String) -> Unit = {},
+    onAddExpense: () -> Unit = {},
 ) {
+    var adding by remember { mutableStateOf(false) }
+    if (adding) {
+        ActionSheet(
+            title = "추가하기",
+            actions = listOf(
+                SheetAction(Icons.Outlined.AccountBalance, "대출", "대출기관·금액·금리·상환방식·납부일·만기", onClick = onAddLoan),
+                SheetAction(Icons.AutoMirrored.Outlined.ReceiptLong, "고정지출", "관리비·보험료·재산세 등 매월·매년 나가는 돈", tint = Brand.Orange, onClick = onAddExpense),
+            ),
+            onDismiss = { adding = false },
+        )
+    }
     val context = LocalContext.current
     var view by rememberSaveable { mutableStateOf(if (table) LoanView.TABLE else LoanView.CARD) }
     var interestAlarm by remember { mutableStateOf(runCatching { ReminderSettings.loanInterestEnabled(context) }.getOrDefault(true)) }
@@ -171,7 +207,7 @@ internal fun LoansContent(
     Scaffold(
         containerColor = Brand.Background,
         topBar = {
-            AppHeader("대출현황", subtitle = "빌린 돈과 이자를 한눈에") {
+            AppHeader("대출·고정지출", subtitle = "매달 나가는 돈을 한눈에") {
                 val (icon, label) = if (view == LoanView.CARD) Icons.Outlined.TableRows to "표로 보기" else Icons.Outlined.ViewAgenda to "카드로 보기"
                 IconButton(onClick = { view = if (view == LoanView.CARD) LoanView.TABLE else LoanView.CARD }) {
                     Icon(icon, contentDescription = label, tint = Brand.Navy)
@@ -180,11 +216,11 @@ internal fun LoansContent(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onAddLoan,
+                onClick = { adding = true },
                 containerColor = Brand.Blue,
                 contentColor = Color.White,
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("대출 추가", fontWeight = FontWeight.Bold) },
+                text = { Text("추가", fontWeight = FontWeight.Bold) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -203,16 +239,25 @@ internal fun LoansContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                LoanSummary(totals.principal, totals.monthlyInterest, totals.averageRate, totals.count, active.firstOrNull()?.let { l ->
-                    l.nextInterestDate(today)?.let { "${l.lender.ifBlank { "대출" }} ${formatShortDate(it.toString())}" }
-                })
+                val nextLoan = active.mapNotNull { l -> l.nextInterestDate(today)?.let { it to l.lender.ifBlank { "대출" } } }
+                val nextExpense = expenses.filter { !it.ended }.mapNotNull { e -> e.nextDate(today)?.let { it to e.name.ifBlank { e.category } } }
+                val next = (nextLoan + nextExpense).minByOrNull { it.first }
+                LoanSummary(
+                    principal = totals.principal,
+                    loanPayment = totals.monthlyPayment,
+                    interest = totals.monthlyInterest,
+                    expenses = FixedExpense.monthlyTotal(expenses),
+                    rate = totals.averageRate,
+                    count = totals.count,
+                    nextPayment = next?.let { "${it.second} ${formatShortDate(it.first.toString())}" },
+                )
             }
             item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("이자 납부일 하루 전 알림", color = Brand.Navy, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text("납부일 하루 전 알림 (대출·고정지출)", color = Brand.Navy, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Switch(
                         checked = interestAlarm,
                         onCheckedChange = { on ->
@@ -226,6 +271,7 @@ internal fun LoansContent(
                 }
             }
             if (loans.isEmpty()) {
+                item { SectionTitle("대출", count = 0, actionLabel = "+ 추가", onAction = onAddLoan) }
                 item {
                     Panel {
                         Text("등록된 대출이 없어요", color = Brand.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -240,13 +286,36 @@ internal fun LoansContent(
                     }
                 }
             } else if (view == LoanView.TABLE) {
+                item { SectionTitle("대출", count = active.size) }
                 item { LoanTable(sorted, folderNames, today, onOpenLoan) }
             } else {
-                item { SectionTitle("갚는 중", count = active.size) }
+                item { SectionTitle("대출 · 갚는 중", count = active.size) }
                 items(active, key = { it.id }) { l -> LoanCard(l, folderNames[l.folderId], today) { onOpenLoan(l.id) } }
                 if (repaid.isNotEmpty()) {
                     item { SectionTitle("다 갚은 대출", count = repaid.size) }
                     items(repaid, key = { it.id }) { l -> LoanCard(l, folderNames[l.folderId], today) { onOpenLoan(l.id) } }
+                }
+            }
+            // 고정지출
+            item { SectionTitle("고정지출", count = expenses.count { !it.ended }, actionLabel = "+ 추가", onAction = onAddExpense) }
+            if (expenses.isEmpty()) {
+                item {
+                    Text(
+                        "관리비, 보험료, 재산세처럼 매월·매년 나가는 돈을 넣으면 '매달 나가는 돈'에 더해 보여 드려요.",
+                        color = Brand.TextSub,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            } else {
+                item {
+                    Panel(padding = 0.dp) {
+                        FixedExpense.sorted(expenses, today).forEachIndexed { i, e ->
+                            if (i > 0) HorizontalDivider(color = Brand.Border)
+                            ExpenseRow(e, folderNames[e.folderId], today) { onOpenExpense(e.id) }
+                        }
+                    }
                 }
             }
         }
@@ -254,7 +323,16 @@ internal fun LoansContent(
 }
 
 @Composable
-private fun LoanSummary(principal: Long, monthly: Long, rate: Double, count: Int, nextPayment: String?) {
+private fun LoanSummary(
+    principal: Long,
+    loanPayment: Long,
+    interest: Long,
+    expenses: Long,
+    rate: Double,
+    count: Int,
+    nextPayment: String?,
+) {
+    fun won(v: Long) = formatWon(v).let { if (it == "-") "0원" else it }
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier
@@ -263,22 +341,69 @@ private fun LoanSummary(principal: Long, monthly: Long, rate: Double, count: Int
             .background(Brand.ButtonGradient)
             .padding(18.dp),
     ) {
-        Text("총 대출 잔액 · ${count}건", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-        Text(formatWon(principal).let { if (it == "-") "0원" else it }, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+        Text("매달 나가는 돈", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+        Text(won(loanPayment + expenses), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(12.dp))
         Row {
-            Column(Modifier.weight(1f)) {
-                Text("월 이자 합계", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                Text(formatWon(monthly).let { if (it == "-") "0원" else it }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("평균 금리 (예상)", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                Text(if (rate > 0) "연 ${formatRate(rate)}%" else "-", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            }
+            SummaryCell("대출 월 납입", won(loanPayment), "이자 ${won(interest)}", Modifier.weight(1f))
+            SummaryCell("고정지출 (월 환산)", won(expenses), null, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row {
+            SummaryCell("대출 잔액 · ${count}건", won(principal), null, Modifier.weight(1f))
+            SummaryCell("평균 금리 (예상)", if (rate > 0) "연 ${formatRate(round2(rate))}%" else "-", null, Modifier.weight(1f))
         }
         nextPayment?.let {
             Spacer(Modifier.height(10.dp))
-            Text("다음 이자 납부 · $it", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("다음 납부 · $it", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun SummaryCell(label: String, value: String, sub: String?, modifier: Modifier) {
+    Column(modifier.padding(end = 10.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+        Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        sub?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun ExpenseRow(e: FixedExpense, folderName: String?, today: LocalDate, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    e.name.ifBlank { e.category.ifBlank { "고정지출" } },
+                    color = if (e.ended) Brand.TextSub else Brand.Navy,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (e.category.isNotBlank() && e.category != e.name) {
+                    Spacer(Modifier.width(6.dp))
+                    Tag(e.category, Brand.Orange)
+                }
+                if (e.ended) {
+                    Spacer(Modifier.width(6.dp))
+                    Tag("끝남", Brand.TextSub)
+                }
+            }
+            Text(
+                listOfNotNull(e.cycleLabel, folderName).joinToString(" · "),
+                color = Brand.TextSub,
+                fontSize = 12.sp,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(formatWon(e.amount), color = if (e.ended) Brand.TextSub else Brand.Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (!e.ended) e.nextDate(today)?.let { DdayTag(ChronoUnit.DAYS.between(today, it)) }
         }
     }
 }
@@ -320,8 +445,23 @@ private fun LoanCard(loan: Loan, folderName: String?, today: LocalDate, onClick:
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LoanFact("금리", if (loan.rate > 0) "${formatRate(loan.rate)}%" else "-", "예상", Modifier.weight(1f))
-            LoanFact("월 이자", formatWon(loan.monthlyInterest), if (loan.interestIsAuto && loan.monthlyInterest > 0) "자동계산" else null, Modifier.weight(1.3f))
+            LoanFact(
+                "금리",
+                if (loan.effectiveRate > 0) "${formatRate(round2(loan.effectiveRate))}%" else "-",
+                if (loan.rateIsDerived) "역산" else "예상",
+                Modifier.weight(1f),
+            )
+            if (loan.isAmortizing) {
+                LoanFact(
+                    "월 납입 · ${loan.repaymentLabel}",
+                    formatWon(loan.monthlyPayment),
+                    null,
+                    Modifier.weight(1.3f),
+                    sub = if (loan.effectiveRate > 0) "이자 ${formatWon(loan.monthlyInterest)} · 원금 ${formatWon(loan.monthlyPrincipalPart)}" else null,
+                )
+            } else {
+                LoanFact("월 이자", formatWon(loan.monthlyInterest), if (loan.interestIsAuto && loan.monthlyInterest > 0) "자동계산" else null, Modifier.weight(1.3f))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -345,7 +485,7 @@ private fun LoanCard(loan: Loan, folderName: String?, today: LocalDate, onClick:
 }
 
 @Composable
-private fun LoanFact(label: String, value: String, note: String?, modifier: Modifier = Modifier, dday: Long? = null) {
+private fun LoanFact(label: String, value: String, note: String?, modifier: Modifier = Modifier, dday: Long? = null, sub: String? = null) {
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
@@ -359,6 +499,7 @@ private fun LoanFact(label: String, value: String, note: String?, modifier: Modi
             dday?.let { DdayTag(it) }
         }
         Text(value, color = Brand.Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        sub?.let { Text(it, color = Brand.TextSub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -366,7 +507,7 @@ private fun LoanFact(label: String, value: String, note: String?, modifier: Modi
 @Composable
 private fun LoanTable(loans: List<Loan>, folderNames: Map<String, String>, today: LocalDate, onOpen: (String) -> Unit) {
     val cols: List<Pair<String, Dp>> = listOf(
-        "대출기관" to 120.dp, "대출금액" to 110.dp, "금리" to 64.dp, "월 이자" to 110.dp,
+        "대출기관" to 120.dp, "대출금액" to 110.dp, "금리" to 64.dp, "월 이자" to 105.dp, "월 납입액" to 110.dp,
         "납부일" to 80.dp, "상환예정일" to 100.dp, "부동산" to 110.dp,
     )
     val shape = RoundedCornerShape(16.dp)
@@ -389,11 +530,12 @@ private fun LoanTable(loans: List<Loan>, folderNames: Map<String, String>, today
                 val faded = if (l.repaid) Brand.TextSub else Brand.Navy
                 TableCell(l.lender.ifBlank { "-" } + if (l.repaid) " (완료)" else "", cols[0].second, bold = true, color = faded)
                 TableCell(formatWon(l.principal), cols[1].second, color = if (l.repaid) faded else Brand.Blue, bold = true)
-                TableCell(if (l.rate > 0) "${formatRate(l.rate)}%" else "-", cols[2].second, color = faded)
+                TableCell(if (l.effectiveRate > 0) "${formatRate(round2(l.effectiveRate))}%" else "-", cols[2].second, color = faded)
                 TableCell(formatWon(l.monthlyInterest), cols[3].second, color = faded)
-                TableCell(if (l.interestDay > 0) "매월 ${l.interestDay}일" else "-", cols[4].second, color = faded)
-                TableCell(l.maturity()?.let { formatShortDate(it.toString()) } ?: "-", cols[5].second, color = faded)
-                TableCell(folderNames[l.folderId] ?: "-", cols[6].second, color = Brand.TextSub)
+                TableCell(formatWon(l.monthlyPayment) + if (l.isAmortizing) "\n${l.repaymentLabel}" else "", cols[4].second, color = faded)
+                TableCell(if (l.interestDay > 0) "매월 ${l.interestDay}일" else "-", cols[5].second, color = faded)
+                TableCell(l.maturity()?.let { formatShortDate(it.toString()) } ?: "-", cols[6].second, color = faded)
+                TableCell(folderNames[l.folderId] ?: "-", cols[7].second, color = Brand.TextSub)
             }
             HorizontalDivider(color = Brand.Border)
         }
@@ -401,8 +543,9 @@ private fun LoanTable(loans: List<Loan>, folderNames: Map<String, String>, today
         Row(Modifier.background(Brand.Background).padding(vertical = 10.dp)) {
             TableCell("합계 (갚는 중)", cols[0].second, bold = true, color = Brand.Navy)
             TableCell(formatWon(t.principal), cols[1].second, bold = true, color = Brand.Blue)
-            TableCell(if (t.averageRate > 0) "${formatRate(t.averageRate)}%" else "-", cols[2].second, color = Brand.Navy)
+            TableCell(if (t.averageRate > 0) "${formatRate(round2(t.averageRate))}%" else "-", cols[2].second, color = Brand.Navy)
             TableCell(formatWon(t.monthlyInterest), cols[3].second, bold = true, color = Brand.Navy)
+            TableCell(formatWon(t.monthlyPayment), cols[4].second, bold = true, color = Brand.Navy)
         }
     }
 }
@@ -453,6 +596,12 @@ fun LoanEditScreen(
         mutableStateOf(if (original.monthlyInterestManual > 0) "%,d".format(original.monthlyInterestManual) else "")
     }
     var dayText by rememberSaveable(original.id) { mutableStateOf(if (original.interestDay > 0) "${original.interestDay}" else "") }
+    var repayment by rememberSaveable(original.id) { mutableStateOf(original.repayment) }
+    var manualPayment by rememberSaveable(original.id) { mutableStateOf(original.monthlyPaymentManual > 0) }
+    var paymentText by rememberSaveable(original.id) {
+        mutableStateOf(if (original.monthlyPaymentManual > 0) "%,d".format(original.monthlyPaymentManual) else "")
+    }
+    var termText by rememberSaveable(original.id) { mutableStateOf(if (original.termMonths > 0) "${original.termMonths}" else "") }
     var maturity by rememberSaveable(original.id) { mutableStateOf(original.maturityDate) }
     var linkedFolder by rememberSaveable(original.id) { mutableStateOf(original.folderId) }
     var memo by rememberSaveable(original.id) { mutableStateOf(original.memo) }
@@ -467,14 +616,22 @@ fun LoanEditScreen(
     val manualValue = if (interestText.isBlank()) 0L else Loans.parseWon(interestText)
     val day = dayText.toIntOrNull()
     val dayValid = dayText.isBlank() || (day != null && day in 1..31)
-    val valid = principal != null && rate != null && dayValid && (!manualInterest || manualValue != null)
+    val amortizing = repayment != Loan.REPAY_INTEREST
+    val paymentValue = if (paymentText.isBlank()) 0L else Loans.parseWon(paymentText)
+    val term = termText.toIntOrNull()
+    val termValid = termText.isBlank() || (term != null && term in 1..600)
+    val valid = principal != null && rate != null && dayValid && termValid &&
+        (amortizing || !manualInterest || manualValue != null) && (!amortizing || !manualPayment || paymentValue != null)
     val draft = Loan(
         id = original.id,
         lender = lender,
         kind = kind,
         principal = principal ?: 0,
         rate = rate ?: 0.0,
-        monthlyInterestManual = if (manualInterest) manualValue ?: 0 else 0,
+        monthlyInterestManual = if (!amortizing && manualInterest) manualValue ?: 0 else 0,
+        repayment = repayment,
+        monthlyPaymentManual = if (amortizing && manualPayment) paymentValue ?: 0 else 0,
+        termMonths = if (amortizing && termText.isNotBlank()) term ?: 0 else 0,
         interestDay = if (dayText.isBlank()) 0 else day ?: 0,
         maturityDate = maturity,
         folderId = linkedFolder,
@@ -551,51 +708,108 @@ fun LoanEditScreen(
                 )
                 principal?.takeIf { it > 0 }?.let { Text(formatWonDetailed(it), color = Brand.Blue, fontSize = 13.sp) }
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("금리 (연, 예상)", null)
+                FieldLabel("상환 방식", null)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Loan.REPAYMENT_LABELS.forEach { (key, label) ->
+                        FilterChip(
+                            selected = repayment == key,
+                            onClick = { repayment = key },
+                            label = { Text(label) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Brand.Blue, selectedLabelColor = Color.White),
+                        )
+                    }
+                }
+                if (amortizing) {
+                    Spacer(Modifier.height(10.dp))
+                    val fromMaturity = draft.copy(termMonths = 0).remainingMonths()
+                    FieldLabel(
+                        "남은 상환 기간",
+                        fromMaturity?.let { "비우면 상환 예정일까지 ${it}개월로 계산" } ?: "개월 수, 또는 아래 상환 예정일을 넣으세요",
+                    )
+                    OutlinedTextField(
+                        value = termText,
+                        onValueChange = { v -> termText = v.filter { it.isDigit() }.take(3) },
+                        singleLine = true,
+                        isError = !termValid,
+                        suffix = { Text("개월") },
+                        placeholder = { fromMaturity?.let { Text("$it") } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                FieldLabel(
+                    "금리 (연, 예상)",
+                    if (amortizing) "비워 두고 월 납입액을 넣으면 금리를 거꾸로 계산해요" else "비워 두고 월 이자를 넣으면 금리를 거꾸로 계산해요",
+                )
                 OutlinedTextField(
                     value = rateText,
                     onValueChange = { rateText = it.take(6) },
                     singleLine = true,
                     isError = rate == null,
                     suffix = { Text("%") },
-                    placeholder = { Text("예: 4.2") },
+                    placeholder = { Text(draft.derivedRate?.let { formatRate(round2(it)) } ?: "예: 4.2") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                draft.derivedRate?.let {
+                    Text(
+                        "${if (amortizing) "월 납입액" else "월 이자"}로 계산한 금리: 연 ${formatRate(round2(it))}%",
+                        color = Brand.Blue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("월 이자", color = Brand.Navy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (!amortizing) {
+                    AutoOrManual(
+                        title = "월 이자",
+                        autoHint = "자동계산: 대출금액 × 금리 ÷ 12",
+                        manual = manualInterest,
+                        onManual = {
+                            manualInterest = it
+                            if (it && interestText.isBlank() && draft.monthlyInterestAuto > 0) interestText = "%,d".format(draft.monthlyInterestAuto)
+                        },
+                    )
+                    if (manualInterest) {
+                        MoneyField(interestText, { interestText = it }, manualValue == null)
+                    } else {
                         Text(
-                            if (manualInterest) "직접 입력" else "자동계산: 대출금액 × 금리 ÷ 12",
-                            color = Brand.TextSub,
-                            fontSize = 12.sp,
+                            if (draft.monthlyInterestAuto > 0) "약 ${formatWonDetailed(draft.monthlyInterestAuto)}" else "대출금액과 금리를 넣으면 계산됩니다",
+                            color = Brand.Blue,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
-                    Text("직접 입력", color = Brand.TextSub, fontSize = 12.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Switch(checked = manualInterest, onCheckedChange = {
-                        manualInterest = it
-                        if (it && interestText.isBlank() && draft.monthlyInterestAuto > 0) interestText = "%,d".format(draft.monthlyInterestAuto)
-                    })
-                }
-                if (manualInterest) {
-                    OutlinedTextField(
-                        value = interestText,
-                        onValueChange = { interestText = it.take(15) },
-                        singleLine = true,
-                        isError = manualValue == null,
-                        suffix = { Text("원") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 } else {
-                    Text(
-                        if (draft.monthlyInterestAuto > 0) "약 ${formatWonDetailed(draft.monthlyInterestAuto)}" else "대출금액과 금리를 넣으면 계산됩니다",
-                        color = Brand.Blue,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
+                    AutoOrManual(
+                        title = "월 납입액 (원금 + 이자)",
+                        autoHint = if (repayment == Loan.REPAY_ANNUITY) "자동계산: 매달 같은 금액" else "자동계산: 첫 달 기준 (매달 조금씩 줄어요)",
+                        manual = manualPayment,
+                        onManual = {
+                            manualPayment = it
+                            if (it && paymentText.isBlank()) draft.copy(monthlyPaymentManual = 0).monthlyPaymentAuto?.takeIf { v -> v > 0 }
+                                ?.let { v -> paymentText = "%,d".format(v) }
+                        },
                     )
+                    if (manualPayment) {
+                        MoneyField(paymentText, { paymentText = it }, paymentValue == null)
+                    } else {
+                        val auto = draft.monthlyPaymentAuto
+                        Text(
+                            if (auto != null && auto > 0) "약 ${formatWonDetailed(auto)}" else "기간(또는 상환 예정일)과 금리를 넣으면 계산됩니다",
+                            color = Brand.Blue,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (draft.monthlyPayment > 0 && draft.effectiveRate > 0) {
+                        Text(
+                            "이번 달: 이자 ${formatWon(draft.monthlyInterest)} + 원금 ${formatWon(draft.monthlyPrincipalPart)}",
+                            color = Brand.TextSub,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
             Panel {
@@ -727,8 +941,37 @@ fun LoanEditScreen(
     }
 }
 
+private fun round2(v: Double) = Math.round(v * 100) / 100.0
+
 @Composable
-private fun FieldLabel(title: String, hint: String?) {
+private fun AutoOrManual(title: String, autoHint: String, manual: Boolean, onManual: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Brand.Navy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (manual) "직접 입력" else autoHint, color = Brand.TextSub, fontSize = 12.sp)
+        }
+        Text("직접 입력", color = Brand.TextSub, fontSize = 12.sp)
+        Spacer(Modifier.width(6.dp))
+        Switch(checked = manual, onCheckedChange = onManual)
+    }
+}
+
+@Composable
+internal fun MoneyField(value: String, onChange: (String) -> Unit, error: Boolean) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.take(15)) },
+        singleLine = true,
+        isError = error,
+        suffix = { Text("원") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Loans.parseWon(value)?.takeIf { it > 0 }?.let { Text(formatWonDetailed(it), color = Brand.Blue, fontSize = 13.sp) }
+}
+
+@Composable
+internal fun FieldLabel(title: String, hint: String?) {
     Text(title, color = Brand.Navy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     hint?.let { Text(it, color = Brand.TextSub, fontSize = 12.sp) }
     Spacer(Modifier.height(6.dp))
@@ -764,7 +1007,8 @@ fun FolderLoans(loans: List<Loan>, onOpen: (String) -> Unit, onAdd: () -> Unit) 
                     )
                     Text(
                         listOfNotNull(
-                            l.rate.takeIf { it > 0 }?.let { "${formatRate(it)}%" },
+                            l.effectiveRate.takeIf { it > 0 }?.let { "${formatRate(round2(it))}%" },
+                            l.takeIf { it.isAmortizing }?.let { "월 ${formatWon(it.monthlyPayment)}" },
                             l.interestDay.takeIf { it > 0 }?.let { "매월 ${it}일" },
                             l.maturity()?.let { "만기 ${formatShortDate(it.toString())}" },
                         ).joinToString(" · ").ifBlank { "-" },

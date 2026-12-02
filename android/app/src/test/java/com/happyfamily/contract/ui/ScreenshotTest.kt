@@ -89,7 +89,7 @@ class ScreenshotTest {
 
     @Test
     fun loans() = shot("loans.png") {
-        LoansContent(SampleData.loans, SampleData.folders, remember { SnackbarHostState() }, {}, {})
+        LoansContent(SampleData.loans, SampleData.folders, remember { SnackbarHostState() }, {}, {}, expenses = SampleData.expenses)
     }
 
     @Test

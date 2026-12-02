@@ -176,6 +176,7 @@ fun DdayTag(days: Long) {
         days == 0L -> "오늘" to Brand.Red
         days <= 7 -> "D-$days" to Brand.Red
         days <= 92 -> "D-$days" to Brand.Orange
+        days > 730 -> "${days / 365}년 남음" to Brand.Blue
         else -> "D-$days" to Brand.Blue
     }
     Tag(text, color)

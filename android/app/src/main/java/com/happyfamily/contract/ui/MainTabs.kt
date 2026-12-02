@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 enum class MainTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     CONTRACTS("계약서", Icons.Outlined.Folder, Icons.Filled.Folder),
     SCHEDULE("일정", Icons.Outlined.Event, Icons.Filled.Event),
-    LOANS("대출", Icons.Outlined.AccountBalance, Icons.Filled.AccountBalance),
+    LOANS("대출·지출", Icons.Outlined.AccountBalance, Icons.Filled.AccountBalance),
     MORE("더보기", Icons.Outlined.Menu, Icons.Filled.Menu),
 }
 
@@ -73,6 +73,8 @@ fun MainTabs(
     onOpenInbox: () -> Unit,
     onOpenLoan: (String) -> Unit,
     onAddLoan: () -> Unit,
+    onOpenExpense: (String) -> Unit = {},
+    onAddExpense: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.CONTRACTS) }
     BackHandler(enabled = tab != MainTab.CONTRACTS) { tab = MainTab.CONTRACTS }
@@ -109,7 +111,7 @@ fun MainTabs(
                     onOpenInbox = onOpenInbox,
                 )
                 MainTab.SCHEDULE -> ScheduleScreen(onBack = null, onOpenFolder = onOpenFolder)
-                MainTab.LOANS -> LoansScreen(onOpenLoan = onOpenLoan, onAddLoan = onAddLoan)
+                MainTab.LOANS -> LoansScreen(onOpenLoan = onOpenLoan, onAddLoan = onAddLoan, onOpenExpense = onOpenExpense, onAddExpense = onAddExpense)
                 MainTab.MORE -> MoreScreen(
                     userEmail = userEmail,
                     onOpenStakeholders = onOpenStakeholders,

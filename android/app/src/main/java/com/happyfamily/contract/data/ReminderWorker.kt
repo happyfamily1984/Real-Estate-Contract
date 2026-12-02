@@ -83,6 +83,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 runCatching { ScheduleRepository.allEdits() }.getOrDefault(emptyList()),
             )
             checkLoanInterest(context, loans)
+            checkExpenses(context, runCatching { ExpenseRepository.allExpenses() }.getOrDefault(emptyList()))
             val today = LocalDate.now()
             for (e in events) {
                 val date = LocalDate.parse(e.date)
@@ -112,7 +113,26 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     context,
                     key.hashCode(),
                     "대출 이자 납부 $whenText · ${l.lender.ifBlank { "대출" }}",
-                    "${formatShortDate(next.toString())} · 월 이자 약 ${formatWonKr(l.monthlyInterest)}",
+                    "${formatShortDate(next.toString())} · ${if (l.isAmortizing) "월 납입" else "월 이자"} 약 ${formatWonKr(l.monthlyPayment)}",
+                )
+            }
+        }
+
+        /** 고정지출 내는 날 하루 전(또는 당일)에 한 번 알린다. (대출 알림과 같은 설정) */
+        private fun checkExpenses(context: Context, list: List<FixedExpense>) {
+            if (!ReminderSettings.loanInterestEnabled(context)) return
+            val today = LocalDate.now()
+            for (e in list.filter { !it.ended }) {
+                val next = e.nextDate(today) ?: continue
+                if (next.isAfter(today.plusDays(1))) continue
+                val key = "expense|${e.id}|$next"
+                if (ReminderSettings.notified(context, key)) continue
+                ReminderSettings.markNotified(context, key)
+                send(
+                    context,
+                    key.hashCode(),
+                    "${e.name.ifBlank { e.category.ifBlank { "고정지출" } }} 납부 ${if (next == today) "오늘" else "내일"}",
+                    "${formatShortDate(next.toString())} · ${formatWonKr(e.amount)}",
                 )
             }
         }
