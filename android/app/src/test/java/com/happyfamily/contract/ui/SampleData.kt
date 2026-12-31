@@ -98,4 +98,11 @@ object SampleData {
         com.happyfamily.contract.data.Loan("l3", "김철수", "개인", 30_000_000, 5.0, 150_000, 1, "", null),
         com.happyfamily.contract.data.Loan("l4", "하나캐피탈", "신용", 10_000_000, 6.9, 0, 5, "2025-12-31", null, repaid = true),
     )
+
+    val phones = listOf(
+        com.happyfamily.contract.data.PhoneLine("p1", "010-1234-5678", "본인", "SKT", "5G 프리미어 에센셜", 85_000, "2025-03-15", 24),
+        com.happyfamily.contract.data.PhoneLine("p2", "010-9876-5432", "배우자", "KT", "요고 69", 69_000, "2026-08-02", 24),
+        com.happyfamily.contract.data.PhoneLine("p3", "010-5555-1234", "아이", "헬로모바일", "LTE 10GB", 15_400, "2024-01-10", 0),
+        com.happyfamily.contract.data.PhoneLine("p4", "010-2222-3333", "", "LG U+", "5G 라이트", 55_000, "2021-05-01", 24, ended = true),
+    )
 }

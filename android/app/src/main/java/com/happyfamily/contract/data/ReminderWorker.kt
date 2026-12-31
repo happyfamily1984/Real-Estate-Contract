@@ -79,7 +79,8 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val loans = runCatching { LoanRepository.allLoans() }.getOrDefault(emptyList())
             val events = ScheduleRepository.applyEdits(
                 ScheduleRepository.events(folders, ContractRepository.allContracts()) +
-                    ScheduleRepository.loanEvents(loans, folders),
+                    ScheduleRepository.loanEvents(loans, folders) +
+                    PhoneLine.events(runCatching { PhoneRepository.allPhones() }.getOrDefault(emptyList())),
                 runCatching { ScheduleRepository.allEdits() }.getOrDefault(emptyList()),
             )
             checkLoanInterest(context, loans)

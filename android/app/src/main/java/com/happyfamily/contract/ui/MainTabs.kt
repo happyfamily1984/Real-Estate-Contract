@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ fun MainTabs(
     onAddLoan: () -> Unit,
     onOpenExpense: (String) -> Unit = {},
     onAddExpense: () -> Unit = {},
+    onOpenPhones: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.CONTRACTS) }
     BackHandler(enabled = tab != MainTab.CONTRACTS) { tab = MainTab.CONTRACTS }
@@ -117,6 +119,7 @@ fun MainTabs(
                     onOpenStakeholders = onOpenStakeholders,
                     onOpenInbox = onOpenInbox,
                     onOpenAiSettings = onOpenAiSettings,
+                    onOpenPhones = onOpenPhones,
                 )
             }
         }
@@ -130,6 +133,7 @@ fun MoreScreen(
     onOpenStakeholders: () -> Unit,
     onOpenInbox: () -> Unit,
     onOpenAiSettings: () -> Unit,
+    onOpenPhones: () -> Unit = {},
 ) {
     val activity = LocalContext.current as Activity
     val scope = rememberCoroutineScope()
@@ -145,6 +149,8 @@ fun MoreScreen(
                     MenuRow(Icons.Outlined.Groups, "이해관계자", onOpenStakeholders, "본인·가족 이름 등록, 사람별 계약 정리 문서")
                     HorizontalDivider(color = Brand.Border)
                     MenuRow(Icons.Outlined.Inbox, "새로 올린 계약서 정리", onOpenInbox, "폴더가 정해지지 않은 계약서를 옮기기")
+                    HorizontalDivider(color = Brand.Border)
+                    MenuRow(Icons.Outlined.PhoneAndroid, "휴대폰 가입내역", onOpenPhones, "번호·가입일·통신사·요금제·의무유지기간", tint = Brand.Green)
                 }
                 Spacer(Modifier.height(18.dp))
                 Text("설정", color = Brand.TextSub, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
@@ -165,7 +171,7 @@ fun MoreScreen(
                 Spacer(Modifier.height(18.dp))
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Text(
-                        "계약서·폴더·대출은 Google 계정 클라우드에 저장돼서, 휴대폰을 바꿔도 같은 계정으로 로그인하면 그대로 보입니다. " +
+                        "계약서·폴더·대출·휴대폰 가입내역은 Google 계정 클라우드에 저장돼서, 휴대폰을 바꿔도 같은 계정으로 로그인하면 그대로 보입니다. " +
                             "Gemini API 키와 알림 설정은 이 휴대폰에만 저장됩니다.",
                         color = Brand.TextSub,
                         fontSize = 12.sp,

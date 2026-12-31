@@ -105,6 +105,11 @@ class ScreenshotTest {
     @Test
     fun more() = shot("more.png") { MoreScreen("me@example.com", {}, {}, {}) }
 
+    @Test
+    fun phones() = shot("phones.png") {
+        PhonesContent(SampleData.phones, remember { SnackbarHostState() }, {}, {}, {}, today = java.time.LocalDate.of(2026, 12, 31))
+    }
+
     @Composable
     private fun Home(state: HomeState, selecting: Set<String>? = null, viewMode: ViewMode = ViewMode.CARD) {
         HomeContent(

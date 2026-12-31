@@ -101,11 +101,15 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         ContractRepository.contractsFlow().catch { emit(emptyList()) },
         ScheduleRepository.plansFlow().catch { emit(emptyList()) },
         ScheduleRepository.editsFlow().catch { emit(emptyList()) },
-        com.happyfamily.contract.data.LoanRepository.loansFlow().catch { emit(emptyList()) },
-    ) { folders, contracts, plans, edits, loans ->
+        combine(
+            com.happyfamily.contract.data.LoanRepository.loansFlow().catch { emit(emptyList()) },
+            com.happyfamily.contract.data.PhoneRepository.phonesFlow().catch { emit(emptyList()) },
+        ) { loans, phones -> loans to phones },
+    ) { folders, contracts, plans, edits, (loans, phones) ->
         val byKey = plans.associateBy { it.eventKey }
         val events = ScheduleRepository.applyEdits(
-            ScheduleRepository.events(folders, contracts) + ScheduleRepository.loanEvents(loans, folders),
+            ScheduleRepository.events(folders, contracts) + ScheduleRepository.loanEvents(loans, folders) +
+                com.happyfamily.contract.data.PhoneLine.events(phones),
             edits,
         ).sortedBy { it.date }
         ScheduleState(

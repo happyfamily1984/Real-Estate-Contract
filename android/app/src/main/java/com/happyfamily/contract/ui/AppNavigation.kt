@@ -38,7 +38,18 @@ fun AppNavigation() {
                     onAddLoan = { nav.navigate("loan/new") },
                     onOpenExpense = { id -> nav.navigate("expense/$id") },
                     onAddExpense = { nav.navigate("expense/new") },
+                    onOpenPhones = { nav.navigate("phones") },
                 )
+            }
+            composable("phones") {
+                PhonesScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpen = { id -> nav.navigate("phone/$id") },
+                    onAdd = { nav.navigate("phone/new") },
+                )
+            }
+            composable("phone/{id}", arguments = idArg) { entry ->
+                PhoneEditScreen(phoneId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
             }
             composable(
                 "expense/{id}?folder={folder}",

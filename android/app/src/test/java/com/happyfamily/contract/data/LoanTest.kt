@@ -94,4 +94,26 @@ class LoanTest {
         assertEquals(LocalDate.of(2026, 12, 25), fee.nextDate(LocalDate.of(2026, 12, 2)))
         assertEquals(350_000L, FixedExpense.monthlyTotal(listOf(tax, fee, fee.copy(ended = true))))
     }
+
+    @Test
+    fun 휴대폰_의무유지기간_끝나는날() {
+        val today = LocalDate.of(2026, 12, 31)
+        val p = PhoneLine(id = "p1", number = "010-1234-5678", carrier = "SKT", joinDate = "2025-03-15", commitmentMonths = 24)
+        assertEquals(LocalDate.of(2027, 3, 15), p.commitmentEnd)
+        assertEquals(74L, p.daysToCommitmentEnd(today))
+        assertEquals(21L, p.monthsSinceJoin(today))
+        assertNull(p.copy(commitmentMonths = 0).commitmentEnd)
+        // 일정에는 아직 안 끝난 것, 쓰고 있는 것만
+        val events = PhoneLine.events(listOf(p, p.copy(id = "p2", joinDate = "2020-01-01"), p.copy(id = "p3", ended = true)), today)
+        assertEquals(listOf("2027-03-15"), events.map { it.date })
+        assertEquals("휴대폰 약정 만료", events.single().type)
+    }
+
+    @Test
+    fun 휴대폰번호_모양() {
+        assertEquals("010-1234-5678", PhoneLine.formatNumber("01012345678"))
+        assertEquals("010-123", PhoneLine.formatNumber("010123"))
+        assertEquals("011-123-4567", PhoneLine.formatNumber("0111234567"))
+        assertEquals("02-123-4567", PhoneLine.formatNumber("021234567"))
+    }
 }
